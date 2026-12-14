@@ -52,6 +52,7 @@ import (
 	"runtime/debug"
 
 	"github.com/cweill/gotests/gotests/process"
+	"github.com/cweill/gotests/internal/ai"
 )
 
 var (
@@ -67,9 +68,10 @@ var (
 	templateParamsPath = flag.String("template_params_file", "", "read external parameters to template by json with file")
 	templateParams     = flag.String("template_params", "", "read external parameters to template by json with stdin")
 	useGoCmp           = flag.Bool("use_go_cmp", false, "use cmp.Equal (google/go-cmp) instead of reflect.DeepEqual")
-	useAI              = flag.Bool("ai", false, "generate test cases using AI (requires Ollama)")
-	aiModel            = flag.String("ai-model", "qwen2.5-coder:0.5b", "AI model to use for test generation")
-	aiEndpoint         = flag.String("ai-endpoint", "http://localhost:11434", "Ollama API endpoint")
+	useAI              = flag.Bool("ai", false, "generate test cases using AI (requires Ollama or a LiteLLM proxy)")
+	aiProvider         = flag.String("ai-provider", "ollama", `AI provider: "ollama" or "litellm" (a LiteLLM proxy; API key from LITELLM_API_KEY)`)
+	aiModel            = flag.String("ai-model", "qwen2.5-coder:0.5b", "AI model to use for test generation (with -ai-provider litellm: a model name served by the proxy)")
+	aiEndpoint         = flag.String("ai-endpoint", "http://localhost:11434", "AI API endpoint (with -ai-provider litellm the default is "+ai.DefaultLiteLLMEndpoint+")")
 	aiMinCases         = flag.Int("ai-min-cases", 3, "minimum number of test cases to generate with AI")
 	aiMaxCases         = flag.Int("ai-max-cases", 10, "maximum number of test cases to generate with AI")
 	version            = flag.Bool("version", false, "print version information and exit")
@@ -98,16 +100,23 @@ func main() {
 	}
 
 	// Validate AI parameters and warn user
+	var aiAPIKey string
 	if *useAI {
+		model, endpoint, err := resolveAIFlags(*aiProvider, *aiModel, *aiEndpoint, setFlags())
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
+		*aiModel, *aiEndpoint = model, endpoint
+		if *aiProvider == "litellm" {
+			aiAPIKey = os.Getenv("LITELLM_API_KEY")
+		}
+
 		// Warn about sending code to AI provider
 		fmt.Fprintf(os.Stderr, "⚠️  WARNING: Function source code will be sent to AI provider at %s\n", *aiEndpoint)
 		fmt.Fprintf(os.Stderr, "   Ensure your code does not contain secrets or sensitive information.\n\n")
 
 		// Validate parameters
-		if *aiModel == "" {
-			fmt.Fprintf(os.Stderr, "Error: -ai-model cannot be empty when using -ai flag\n")
-			os.Exit(1)
-		}
 		if *aiMinCases < 1 {
 			fmt.Fprintf(os.Stderr, "Error: -ai-min-cases must be at least 1, got %d\n", *aiMinCases)
 			os.Exit(1)
@@ -139,8 +148,10 @@ func main() {
 		TemplateParams:     *templateParams,
 		UseGoCmp:           *useGoCmp,
 		UseAI:              *useAI,
+		AIProvider:         *aiProvider,
 		AIModel:            *aiModel,
 		AIEndpoint:         *aiEndpoint,
+		AIAPIKey:           aiAPIKey,
 		AIMinCases:         *aiMinCases,
 		AIMaxCases:         *aiMaxCases,
 	})
@@ -177,4 +188,35 @@ func valOrGetenv(val, key string) string {
 		return val
 	}
 	return os.Getenv(key)
+}
+
+// setFlags returns the names of the flags given on the command line.
+func setFlags() map[string]bool {
+	set := map[string]bool{}
+	flag.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	return set
+}
+
+// resolveAIFlags applies provider-specific defaults: the -ai-model and
+// -ai-endpoint defaults are Ollama's, so with -ai-provider litellm an unset
+// endpoint becomes the proxy's default and an unset model is left empty (the
+// provider then lists the models the proxy serves).
+func resolveAIFlags(provider, model, endpoint string, set map[string]bool) (string, string, error) {
+	switch provider {
+	case "ollama":
+		if model == "" {
+			return "", "", fmt.Errorf("-ai-model cannot be empty when using -ai flag")
+		}
+		return model, endpoint, nil
+	case "litellm":
+		if !set["ai-model"] {
+			model = ""
+		}
+		if !set["ai-endpoint"] {
+			endpoint = ai.DefaultLiteLLMEndpoint
+		}
+		return model, endpoint, nil
+	default:
+		return "", "", fmt.Errorf(`-ai-provider must be "ollama" or "litellm", got %q`, provider)
+	}
 }

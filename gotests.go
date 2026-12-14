@@ -35,8 +35,10 @@ type Options struct {
 	TemplateData   [][]byte               // Data slice for templates
 	UseGoCmp       bool                   // Use cmp.Equal (google/go-cmp) instead of reflect.DeepEqual
 	UseAI          bool                   // Generate test cases using AI
+	AIProvider     string                 // AI provider: "ollama" (default) or "litellm"
 	AIModel        string                 // AI model to use
 	AIEndpoint     string                 // AI API endpoint
+	AIAPIKey       string                 // AI API key (LiteLLM proxy key, optional)
 	AIMinCases     int                    // Minimum number of test cases to generate
 	AIMaxCases     int                    // Maximum number of test cases to generate
 	// OnSkip, if set, is called for each selected function that no test could
@@ -189,8 +191,10 @@ func generateTest(src models.Path, files []models.Path, opt *Options) (*Generate
 		TemplateParams: opt.TemplateParams,
 		TemplateData:   opt.TemplateData,
 		UseAI:          opt.UseAI,
+		AIProvider:     opt.AIProvider,
 		AIModel:        opt.AIModel,
 		AIEndpoint:     opt.AIEndpoint,
+		AIAPIKey:       opt.AIAPIKey,
 		AIMinCases:     opt.AIMinCases,
 		AIMaxCases:     opt.AIMaxCases,
 	}

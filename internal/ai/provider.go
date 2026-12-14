@@ -3,6 +3,7 @@ package ai
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/cweill/gotests/internal/models"
 )
@@ -30,7 +31,7 @@ type TestCase struct {
 
 // Config holds configuration for AI providers.
 type Config struct {
-	Provider       string // Provider name: "ollama", "openai", "claude"
+	Provider       string // Provider name: "ollama" or "litellm"
 	Model          string // Model name (e.g., "qwen2.5-coder:0.5b")
 	Endpoint       string // API endpoint URL
 	APIKey         string // API key (for cloud providers)
@@ -53,4 +54,34 @@ func DefaultConfig() *Config {
 		RequestTimeout: 60,
 		HealthTimeout:  2,
 	}
+}
+
+// NewProvider creates the provider named by cfg.Provider ("ollama" when empty).
+func NewProvider(cfg *Config) (Provider, error) {
+	if cfg == nil {
+		cfg = DefaultConfig()
+	}
+	// Return a nil interface (not a typed nil pointer) on error.
+	switch cfg.Provider {
+	case "", "ollama":
+		p, err := NewOllamaProvider(cfg)
+		if err != nil {
+			return nil, err
+		}
+		return p, nil
+	case "litellm":
+		p, err := NewLiteLLMProvider(cfg)
+		if err != nil {
+			return nil, err
+		}
+		return p, nil
+	default:
+		return nil, fmt.Errorf("unknown AI provider %q: use \"ollama\" or \"litellm\"", cfg.Provider)
+	}
+}
+
+// ModelChecker is implemented by providers that can verify up front that the
+// configured model is served, to fail once with a clear message.
+type ModelChecker interface {
+	CheckModel(ctx context.Context) error
 }

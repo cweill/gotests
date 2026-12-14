@@ -574,3 +574,80 @@ func findSubstring(s, substr string) bool {
 	}
 	return false
 }
+
+func TestOptions_Process_WithAI_LiteLLM(t *testing.T) {
+	var auth []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth = append(auth, r.Header.Get("Authorization"))
+		switch r.URL.Path {
+		case "/v1/models":
+			json.NewEncoder(w).Encode(map[string]interface{}{"data": []map[string]string{{"id": "gpt-4.1-mini"}}})
+		case "/v1/chat/completions":
+			json.NewEncoder(w).Encode(map[string]interface{}{"choices": []map[string]interface{}{{"message": map[string]string{
+				"role": "assistant",
+				"content": "```go\npackage mypackage\n\nimport \"testing\"\n\nfunc TestAdd(t *testing.T) {\n\ttype args struct {\n\t\ta int\n\t\tb int\n\t}\n" +
+					"\ttests := []struct {\n\t\tname string\n\t\targs args\n\t\twant int\n\t}{\n" +
+					"\t\t{name: \"small_numbers\", args: args{a: 1, b: 2}, want: 3},\n" +
+					"\t\t{name: \"zero_values\", args: args{a: 0, b: 0}, want: 0},\n\t}\n}\n```",
+			}}}})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	options := &Options{
+		UseAI:      true,
+		AIProvider: "litellm",
+		AIModel:    "gpt-4.1-mini",
+		AIEndpoint: server.URL,
+		AIAPIKey:   "sk-test",
+		AIMinCases: 2,
+		AIMaxCases: 2,
+	}
+	head := &models.Header{Package: "mypackage"}
+	funcs := []*models.Function{
+		{
+			Name:       "Add",
+			IsExported: true,
+			Parameters: []*models.Field{
+				{Name: "a", Type: &models.Expression{Value: "int"}},
+				{Name: "b", Type: &models.Expression{Value: "int"}},
+			},
+			Results: []*models.Field{{Type: &models.Expression{Value: "int"}}},
+		},
+	}
+
+	got, err := options.Process(head, funcs)
+	if err != nil {
+		t.Fatalf("Options.Process() with LiteLLM error = %v", err)
+	}
+	if !contains(string(got), `"small_numbers"`) || !contains(string(got), `"zero_values"`) {
+		t.Errorf("generated test does not contain the LiteLLM test cases:\n%s", got)
+	}
+	for _, a := range auth {
+		if a != "Bearer sk-test" {
+			t.Errorf("Authorization = %q, want the API key", a)
+		}
+	}
+}
+
+func TestOptions_Process_WithAI_LiteLLMUnknownModel(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]interface{}{"data": []map[string]string{{"id": "gpt-4.1-mini"}, {"id": "gemini-2.5-flash"}}})
+	}))
+	defer server.Close()
+
+	options := &Options{
+		UseAI:      true,
+		AIProvider: "litellm",
+		AIModel:    "gpt-4.1-mni",
+		AIEndpoint: server.URL,
+		AIMinCases: 3,
+		AIMaxCases: 3,
+	}
+	_, err := options.Process(&models.Header{Package: "mypackage"}, []*models.Function{{Name: "Add", IsExported: true}})
+	if err == nil || !contains(err.Error(), "available models: gemini-2.5-flash, gpt-4.1-mini") {
+		t.Errorf("Options.Process() error = %v, want the models the proxy serves", err)
+	}
+}
