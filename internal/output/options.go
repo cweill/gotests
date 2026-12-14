@@ -30,8 +30,10 @@ type Options struct {
 	TemplateParams map[string]interface{}
 	TemplateData   [][]byte
 	UseAI          bool
+	AIProvider     string // "ollama" (default) or "litellm"
 	AIModel        string
 	AIEndpoint     string
+	AIAPIKey       string // API key for providers that need one (LiteLLM proxy)
 	AIMinCases     int
 	AIMaxCases     int
 
@@ -107,9 +109,10 @@ func (o *Options) writeTests(w io.Writer, head *models.Header, funcs []*models.F
 	var provider ai.Provider
 	if o.UseAI {
 		cfg := &ai.Config{
-			Provider:       "ollama",
+			Provider:       o.AIProvider,
 			Model:          o.AIModel,
 			Endpoint:       o.AIEndpoint,
+			APIKey:         o.AIAPIKey,
 			MinCases:       o.AIMinCases,
 			MaxCases:       o.AIMaxCases,
 			MaxRetries:     3,  // Default: 3 retries
@@ -117,13 +120,18 @@ func (o *Options) writeTests(w io.Writer, head *models.Header, funcs []*models.F
 			HealthTimeout:  2,  // Default: 2 seconds
 		}
 		var err error
-		provider, err = ai.NewOllamaProvider(cfg)
+		provider, err = ai.NewProvider(cfg)
 		if err != nil {
 			return fmt.Errorf("failed to create AI provider: %w", err)
 		}
 
-		// Check if Ollama is available
-		if !provider.IsAvailable() {
+		// Providers that can check the model report why it cannot be used
+		// (unreachable proxy, rejected key, unknown model) in one message.
+		if checker, ok := provider.(ai.ModelChecker); ok {
+			if err := checker.CheckModel(context.Background()); err != nil {
+				return fmt.Errorf("AI provider %s is not available: %w", provider.Name(), err)
+			}
+		} else if !provider.IsAvailable() {
 			return fmt.Errorf("AI provider %s is not available - ensure Ollama is running at %s", provider.Name(), o.AIEndpoint)
 		}
 	}

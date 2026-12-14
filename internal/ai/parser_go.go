@@ -78,6 +78,15 @@ func parseGoTestCases(goCode string, maxCases int) ([]TestCase, error) {
 		return parseCompleteTestFunction(cleaned, maxCases)
 	}
 
+	// Chat models often answer with the whole table statement
+	// (tests := []struct{...}{...}) rather than its elements; wrap it in a test
+	// function so the complete-function path can parse it.
+	if strings.Contains(cleaned, ":= []struct") {
+		stmt := strings.TrimSuffix(cleaned, ",") // added by ensureTrailingComma
+		wrapped := "package main\n\nfunc TestGenerated(t *testing.T) {\n" + stmt + "\n}\n"
+		return parseCompleteTestFunction(wrapped, maxCases)
+	}
+
 	// Fallback: parse as just test case array (old approach)
 	return parseTestCaseArray(cleaned, maxCases)
 }

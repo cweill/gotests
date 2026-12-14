@@ -224,6 +224,20 @@ func TestMany(t *testing.T) {
 			wantErr:  true,
 		},
 		{
+			// Shape returned by chat models (gpt-4.1-mini, gemini-2.5-flash): the
+			// whole table statement in a code block, no package or function.
+			name: "table_statement_without_function",
+			goCode: "```go\ntests := []struct {\n\tname string\n\targs args\n\twant int\n\twantErr bool\n} {\n" +
+				"\t{\n\t\tname: \"valid division\",\n\t\targs: args{a: 10, b: 2},\n\t\twant: 5,\n\t\twantErr: false,\n\t},\n" +
+				"\t{\n\t\tname: \"division by zero\",\n\t\targs: args{a: 5, b: 0},\n\t\twant: 0,\n\t\twantErr: true,\n\t},\n}\n```",
+			maxCases: 3,
+			want: []TestCase{
+				{Name: "valid division", Args: map[string]string{"a": "10", "b": "2"}, Want: map[string]string{"want": "5"}, WantErr: false},
+				{Name: "division by zero", Args: map[string]string{"a": "5", "b": "0"}, Want: map[string]string{"want": "0"}, WantErr: true},
+			},
+			wantErr: false,
+		},
+		{
 			name:     "invalid_go_code",
 			goCode:   "this is not valid go code {{{",
 			maxCases: 3,
