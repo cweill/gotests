@@ -4,7 +4,8 @@
 package {{.Package}}
 
 import (
-{{range .Imports}}{{.Name}} {{.Path}}
+{{$group := 0}}{{range .Imports}}{{if ne .Group $group}}{{if $group}}
+{{end}}{{$group = .Group}}{{end}}{{.Name}} {{.Path}}
 {{end}}
 )
 {{end}}
