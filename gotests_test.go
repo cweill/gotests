@@ -1154,3 +1154,38 @@ type fakeImporter struct {
 func (f *fakeImporter) Import(path string) (*types.Package, error) {
 	return nil, f.err
 }
+
+func TestGenerateTests_TypeParamInsideTypeName(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "stamp.go")
+	code := `package stamp
+
+import "time"
+
+type Tree[T any] struct{ items []T }
+
+func Stamp[T any](at time.Time, value T) time.Time { return at }
+
+func (tr *Tree[T]) Add(at time.Time, value T) {}
+`
+	if err := os.WriteFile(src, []byte(code), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gts, err := GenerateTests(src, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gts) != 1 {
+		t.Fatalf("GenerateTests() returned %d results, want 1", len(gts))
+	}
+	got := string(gts[0].Output)
+	for _, want := range []string{`"time"`, "time.Time", "Tree[int]", "value int"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("generated test does not contain %q:\n%s", want, got)
+		}
+	}
+	for _, bad := range []string{"time.intime", "intree"} {
+		if strings.Contains(got, bad) {
+			t.Errorf("generated test contains %q:\n%s", bad, got)
+		}
+	}
+}

@@ -3,6 +3,7 @@ package render
 import (
 	"fmt"
 	"reflect"
+	"regexp"
 	"strings"
 
 	"github.com/cweill/gotests/internal/models"
@@ -193,6 +194,34 @@ func isNumericConstraintName(name string) bool {
 	return false
 }
 
+// identifier matches a Go identifier.
+var identifier = regexp.MustCompile(`[\pL_][\pL\p{Nd}_]*`)
+
+// substituteTypeParams replaces each type parameter in typeStr with a concrete type.
+// Only whole identifiers are replaced, so T does not change time.Time or pkg.T.
+func substituteTypeParams(typeStr string, tps []*models.TypeParam) string {
+	mapping := make(map[string]string, len(tps))
+	for _, tp := range tps {
+		mapping[tp.Name] = mapConstraintToType(tp.Constraint)
+	}
+
+	var b strings.Builder
+	end := 0
+	for _, loc := range identifier.FindAllStringIndex(typeStr, -1) {
+		before := typeStr[:loc[0]]
+		concreteType, ok := mapping[typeStr[loc[0]:loc[1]]]
+		// The name after a selector dot belongs to another package. A variadic ... is not a selector.
+		if !ok || (strings.HasSuffix(before, ".") && !strings.HasSuffix(before, "...")) {
+			continue
+		}
+		b.WriteString(typeStr[end:loc[0]])
+		b.WriteString(concreteType)
+		end = loc[1]
+	}
+	b.WriteString(typeStr[end:])
+	return b.String()
+}
+
 // fieldType returns the type of a field, substituting type parameters for generic functions
 // This should be called from templates as: {{FieldType $ .}}
 // where $ is the full template data context and . is the Field
@@ -213,16 +242,7 @@ func fieldType(data interface{}, field *models.Field) string {
 		// Get TypeParams to build mapping
 		if tpField := v.FieldByName("TypeParams"); tpField.IsValid() {
 			if tps, ok := tpField.Interface().([]*models.TypeParam); ok && len(tps) > 0 {
-				// Build mapping
-				mapping := make(map[string]string)
-				for _, tp := range tps {
-					mapping[tp.Name] = mapConstraintToType(tp.Constraint)
-				}
-
-				// Replace each type parameter in the type string
-				for paramName, concreteType := range mapping {
-					typeStr = strings.ReplaceAll(typeStr, paramName, concreteType)
-				}
+				typeStr = substituteTypeParams(typeStr, tps)
 			}
 		}
 	}
@@ -258,15 +278,7 @@ func receiverType(data interface{}, receiver *models.Receiver) string {
 			// This works because method type params shadow the receiver's type params
 			if tpField := v.FieldByName("TypeParams"); tpField.IsValid() {
 				if tps, ok := tpField.Interface().([]*models.TypeParam); ok && len(tps) > 0 {
-					mapping := make(map[string]string)
-					for _, tp := range tps {
-						mapping[tp.Name] = mapConstraintToType(tp.Constraint)
-					}
-
-					// Replace type parameters
-					for paramName, concreteType := range mapping {
-						typeStr = strings.ReplaceAll(typeStr, paramName, concreteType)
-					}
+					typeStr = substituteTypeParams(typeStr, tps)
 				}
 			}
 		}

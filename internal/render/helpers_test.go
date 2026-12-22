@@ -397,6 +397,51 @@ func Test_fieldType(t *testing.T) {
 			want: "map[string]int",
 		},
 		{
+			name: "generic field - type name containing the type parameter",
+			data: struct {
+				TypeParams []*models.TypeParam
+			}{
+				TypeParams: []*models.TypeParam{
+					{Name: "T", Constraint: "any"},
+				},
+			},
+			field: &models.Field{
+				Name: "value",
+				Type: &models.Expression{Value: "time.Time"},
+			},
+			want: "time.Time",
+		},
+		{
+			name: "generic field - selector equal to the type parameter",
+			data: struct {
+				TypeParams []*models.TypeParam
+			}{
+				TypeParams: []*models.TypeParam{
+					{Name: "T", Constraint: "any"},
+				},
+			},
+			field: &models.Field{
+				Name: "value",
+				Type: &models.Expression{Value: "map[T]pkg.T"},
+			},
+			want: "map[int]pkg.T",
+		},
+		{
+			name: "generic field - variadic func of type parameter",
+			data: struct {
+				TypeParams []*models.TypeParam
+			}{
+				TypeParams: []*models.TypeParam{
+					{Name: "T", Constraint: "any"},
+				},
+			},
+			field: &models.Field{
+				Name: "value",
+				Type: &models.Expression{Value: "func(...T) MyT"},
+			},
+			want: "func(...int) MyT",
+		},
+		{
 			name: "pointer data",
 			data: &struct {
 				TypeParams []*models.TypeParam
@@ -511,6 +556,22 @@ func Test_receiverType(t *testing.T) {
 				},
 			},
 			want: "Map[string, int]",
+		},
+		{
+			name: "generic receiver - type name containing the type parameter",
+			data: struct {
+				TypeParams []*models.TypeParam
+			}{
+				TypeParams: []*models.TypeParam{
+					{Name: "T", Constraint: "any"},
+				},
+			},
+			receiver: &models.Receiver{
+				Field: &models.Field{
+					Type: &models.Expression{Value: "Tree[T]"},
+				},
+			},
+			want: "Tree[int]",
 		},
 		{
 			name: "pointer data",
