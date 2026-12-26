@@ -64,7 +64,7 @@ func TestFoo100(t *testing.T) {
 			continue
 		}
 		if tt.wantErr {
-			return
+			continue
 		}
 		if !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("%q. Foo100() = %v, want %v", tt.name, got, tt.want)
