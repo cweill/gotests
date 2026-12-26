@@ -22,7 +22,7 @@ func TestBar_Write(t *testing.T) {
 			continue
 		}
 		if tt.wantErr {
-			return
+			continue
 		}
 		if gotW := w.String(); gotW != tt.wantW {
 			t.Errorf("%q. Bar.Write() = %v, want %v", tt.name, gotW, tt.wantW)
@@ -49,7 +49,7 @@ func TestWrite(t *testing.T) {
 			continue
 		}
 		if tt.wantErr {
-			return
+			continue
 		}
 		if gotW := w.String(); gotW != tt.wantW {
 			t.Errorf("%q. Write() = %v, want %v", tt.name, gotW, tt.wantW)
@@ -81,7 +81,7 @@ func TestMultiWrite(t *testing.T) {
 			continue
 		}
 		if tt.wantErr {
-			return
+			continue
 		}
 		if got != tt.want {
 			t.Errorf("%q. MultiWrite() got = %v, want %v", tt.name, got, tt.want)

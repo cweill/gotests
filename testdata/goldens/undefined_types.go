@@ -25,7 +25,7 @@ func TestUndefined_Do(t *testing.T) {
 			continue
 		}
 		if tt.wantErr {
-			return
+			continue
 		}
 		if !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("%q. Undefined.Do() = %v, want %v", tt.name, got, tt.want)
