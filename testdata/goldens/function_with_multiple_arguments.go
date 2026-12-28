@@ -22,7 +22,7 @@ func TestFoo6(t *testing.T) {
 			continue
 		}
 		if tt.wantErr {
-			return
+			continue
 		}
 		if got != tt.want {
 			t.Errorf("%q. Foo6() = %v, want %v", tt.name, got, tt.want)

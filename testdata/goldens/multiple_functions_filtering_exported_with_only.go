@@ -24,7 +24,7 @@ func TestFooFilter(t *testing.T) {
 			continue
 		}
 		if tt.wantErr {
-			return
+			continue
 		}
 		if !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("%q. FooFilter() = %v, want %v", tt.name, got, tt.want)
