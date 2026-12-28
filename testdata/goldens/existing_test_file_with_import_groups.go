@@ -39,7 +39,7 @@ func TestFoo202(t *testing.T) {
 			continue
 		}
 		if tt.wantErr {
-			return
+			continue
 		}
 		if gotW := w.String(); gotW != tt.wantW {
 			t.Errorf("%q. Foo202() = %v, want %v", tt.name, gotW, tt.wantW)
