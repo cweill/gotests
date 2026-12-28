@@ -60,6 +60,52 @@ func TestPackageTestOutputCompiles(t *testing.T) {
 	}
 }
 
+// TestTypeParamConstraintOutputCompiles checks the types of generated tests
+// when the constraint of a type parameter refers to another type parameter.
+func TestTypeParamConstraintOutputCompiles(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs the go command")
+	}
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("go command not found")
+	}
+	const src = `package list
+
+type List[S ~[]E, E any] struct{ s S }
+
+func (l *List[S, E]) Set(s S, e E) bool { return true }
+
+func First[S ~[]E, E any](s S) E { return s[0] }
+
+func Keys[M ~map[K]V, K comparable, V any](m M) []K { return nil }
+`
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module list\n\ngo 1.24\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "list.go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gts, err := GenerateTests(filepath.Join(dir, "list.go"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gts) != 1 {
+		t.Fatalf("GenerateTests() returned %d results, want 1", len(gts))
+	}
+	if err := os.WriteFile(filepath.Join(dir, "list_test.go"), gts[0].Output, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.Command(goBin, "test", "-count=1", "-run", "^$", ".")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=-mod=mod", "GOPROXY=off")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("generated test does not compile: %v\n%s\n--- list_test.go:\n%s", err, out, gts[0].Output)
+	}
+}
+
 func TestPackageTestReportsSkipped(t *testing.T) {
 	const src = "testdata/packagetest/shapes/shapes.go"
 	var mu sync.Mutex
