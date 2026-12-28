@@ -17,7 +17,7 @@ func TestSameName(t *testing.T) {
 			continue
 		}
 		if tt.wantErr {
-			return
+			continue
 		}
 		if got != tt.want {
 			t.Errorf("%q. SameName() = %v, want %v", tt.name, got, tt.want)
@@ -40,7 +40,7 @@ func Test_sameName(t *testing.T) {
 			continue
 		}
 		if tt.wantErr {
-			return
+			continue
 		}
 		if got != tt.want {
 			t.Errorf("%q. sameName() = %v, want %v", tt.name, got, tt.want)
@@ -65,7 +65,7 @@ func TestSameTypeName_SameName(t *testing.T) {
 			continue
 		}
 		if tt.wantErr {
-			return
+			continue
 		}
 		if got != tt.want {
 			t.Errorf("%q. SameTypeName.SameName() = %v, want %v", tt.name, got, tt.want)
@@ -90,7 +90,7 @@ func TestSameTypeName_sameName(t *testing.T) {
 			continue
 		}
 		if tt.wantErr {
-			return
+			continue
 		}
 		if got != tt.want {
 			t.Errorf("%q. SameTypeName.sameName() = %v, want %v", tt.name, got, tt.want)
@@ -115,7 +115,7 @@ func Test_sameTypeName_SameName(t *testing.T) {
 			continue
 		}
 		if tt.wantErr {
-			return
+			continue
 		}
 		if got != tt.want {
 			t.Errorf("%q. sameTypeName.SameName() = %v, want %v", tt.name, got, tt.want)
@@ -140,7 +140,7 @@ func Test_sameTypeName_sameName(t *testing.T) {
 			continue
 		}
 		if tt.wantErr {
-			return
+			continue
 		}
 		if got != tt.want {
 			t.Errorf("%q. sameTypeName.sameName() = %v, want %v", tt.name, got, tt.want)

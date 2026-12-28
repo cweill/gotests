@@ -182,6 +182,9 @@ func (f *Function) IsNaked() bool {
 // Import represents an import statement with an optional name and the import path.
 type Import struct {
 	Name, Path string
+	// Group numbers the blank line separated groups of imports in an existing
+	// test file, starting at 1. It is 0 for imports from other files.
+	Group int
 }
 
 // Header represents the header of a Go file, including package name, imports, and any code between imports and declarations.

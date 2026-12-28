@@ -8,6 +8,8 @@ import (
 	"io"
 	"io/ioutil"
 	"os"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/cweill/gotests/internal/ai"
@@ -128,6 +130,8 @@ func (o *Options) writeTests(w io.Writer, head *models.Header, funcs []*models.F
 		}
 	}
 
+	groupImports(head.Imports)
+
 	b := bufio.NewWriter(w)
 	if err := o.render.Header(b, head); err != nil {
 		return fmt.Errorf("render.Header: %v", err)
@@ -162,4 +166,42 @@ func (o *Options) writeTests(w io.Writer, head *models.Header, funcs []*models.F
 	}
 
 	return b.Flush()
+}
+
+// groupImports keeps the import groups of an existing test file. Each other
+// import joins the group of the same import, or else the first group of the
+// same kind (standard library or not), or else a new group at the end.
+func groupImports(imps []*models.Import) {
+	last := 0
+	for _, imp := range imps {
+		last = max(last, imp.Group)
+	}
+	if last == 0 {
+		return
+	}
+	for _, imp := range imps {
+		if imp.Group == 0 {
+			imp.Group = importGroup(imps, imp, last+1)
+		}
+	}
+	sort.SliceStable(imps, func(i, j int) bool { return imps[i].Group < imps[j].Group })
+}
+
+func importGroup(imps []*models.Import, imp *models.Import, fallback int) int {
+	for _, other := range imps {
+		if other.Group != 0 && other.Name == imp.Name && other.Path == imp.Path {
+			return other.Group
+		}
+	}
+	for _, other := range imps {
+		if other.Group != 0 && isStdImport(other.Path) == isStdImport(imp.Path) {
+			return other.Group
+		}
+	}
+	return fallback
+}
+
+func isStdImport(path string) bool {
+	first, _, _ := strings.Cut(strings.Trim(path, `"`), "/")
+	return !strings.Contains(first, ".")
 }
