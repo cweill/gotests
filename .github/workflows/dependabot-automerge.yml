@@ -1,7 +1,10 @@
 name: Dependabot patch auto-merge
 
 on:
-  pull_request_target:
+  # GitHub blocks pull_request_target on public repositories by default. Dependabot
+  # branches live in this repository, so pull_request gets the permissions below.
+  # Fork pull requests get a read-only token and are skipped by the job condition.
+  pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [develop]
 
@@ -29,7 +32,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
         run: gh pr merge --disable-auto "$PR_URL"
-      # This privileged workflow only executes code from the trusted base commit.
+      # Run the policy script from the trusted base commit, not from the pull request.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.sha }}
