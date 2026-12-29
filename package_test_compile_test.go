@@ -1,6 +1,7 @@
 package gotests
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -103,6 +104,78 @@ func Keys[M ~map[K]V, K comparable, V any](m M) []K { return nil }
 	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=-mod=mod", "GOPROXY=off")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("generated test does not compile: %v\n%s\n--- list_test.go:\n%s", err, out, gts[0].Output)
+	}
+}
+
+// TestRenamedReceiverTypeParamOutputCompiles checks methods that give the type
+// parameters of their receiver other names than the type declaration does.
+func TestRenamedReceiverTypeParamOutputCompiles(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs the go command")
+	}
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("go command not found")
+	}
+	const src = `package node
+
+type T struct{}
+
+type Node[T any] struct{ v T }
+
+func (n *Node[V]) Get() V { return n.v }
+
+func (n Node[V]) With(v V, f func(...V) []V) *Node[V] { return &n }
+
+func (n *Node[_]) Len() int { return 0 }
+
+func (n *Node[_]) Tag(x T) T { return x }
+
+type Pair[A comparable, B any] struct {
+	a A
+	b B
+}
+
+func (p *Pair[B, A]) Swapped(b B, a A) (B, A) { return b, a }
+
+func (p *Pair[_, _]) Reset() bool { return true }
+
+type List[S ~[]E, E any] struct{ s S }
+
+func (l *List[X, Y]) Set(x X, y Y) bool { return true }
+
+func (l *List[E, S]) Swapped(x E, y S) bool { return true }
+`
+	for _, packageTest := range []bool{false, true} {
+		t.Run(fmt.Sprintf("PackageTest=%v", packageTest), func(t *testing.T) {
+			dir := t.TempDir()
+			write := func(name string, b []byte) {
+				t.Helper()
+				if err := os.WriteFile(filepath.Join(dir, name), b, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write("go.mod", []byte("module node\n\ngo 1.24\n"))
+			write("node.go", []byte(src))
+			gts, err := GenerateTests(filepath.Join(dir, "node.go"), &Options{Subtests: true, PackageTest: packageTest})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(gts) != 1 {
+				t.Fatalf("GenerateTests() returned %d results, want 1", len(gts))
+			}
+			if got, want := len(gts[0].Functions), 8; got != want {
+				t.Errorf("generated %d tests, want %d", got, want)
+			}
+			write("node_test.go", gts[0].Output)
+
+			cmd := exec.Command(goBin, "test", "-count=1", "-run", "^$", ".")
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=-mod=mod", "GOPROXY=off")
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("generated test does not compile: %v\n%s\n--- node_test.go:\n%s", err, out, gts[0].Output)
+			}
+		})
 	}
 }
 
