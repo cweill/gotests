@@ -161,6 +161,16 @@ func Test_mapConstraintToType(t *testing.T) {
 			want:       "string",
 		},
 		{
+			name:       "union type with approximations",
+			constraint: "~int | ~int64 | ~float64",
+			want:       "int",
+		},
+		{
+			name:       "union type with approximation and spaces",
+			constraint: " ~ string | int",
+			want:       "string",
+		},
+		{
 			name:       "numeric constraint - Integer",
 			constraint: "Integer",
 			want:       "int",

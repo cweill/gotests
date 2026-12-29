@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.1](https://github.com/cweill/gotests/compare/v1.10.0...v1.10.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* generate tests for union constraints that start with ~ ([#219](https://github.com/cweill/gotests/issues/219)) ([63a6125](https://github.com/cweill/gotests/commit/63a61251ae50369d734aebf031684fa97dbbd382))
+* ignore directories ending in .go during source discovery ([#204](https://github.com/cweill/gotests/issues/204)) ([5f33eb0](https://github.com/cweill/gotests/commit/5f33eb0a89799f438566a037e99db04b8ce261be))
+* keep import groups of existing test files ([#216](https://github.com/cweill/gotests/issues/216)) ([162c684](https://github.com/cweill/gotests/commit/162c684ff44824c33a3a0fedb5f83bf521671ce7))
+* run the remaining cases after an expected error without subtests ([#218](https://github.com/cweill/gotests/issues/218)) ([618dd80](https://github.com/cweill/gotests/commit/618dd80183e0ad606f4103529e17f0b4111a6343))
+
 ## [1.10.0](https://github.com/cweill/gotests/compare/v1.9.0...v1.10.0) (2026-11-26)
 
 

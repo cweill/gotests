@@ -61,6 +61,9 @@ func (p *Parser) Parse(srcPath string, files []models.Path) (*Result, error) {
 		Funcs:     p.parseFunctions(fset, f, fs, b),
 		TypeNames: typeNames(append([]*ast.File{f}, fs...)),
 	}
+	if models.Path(srcPath).IsTestPath() {
+		setImportGroups(fset, f.Imports, result.Header.Imports)
+	}
 	for _, v := range fs {
 		result.Header.Imports = append(result.Header.Imports, parseImports(v.Imports)...)
 	}
@@ -343,6 +346,26 @@ func parseImports(imps []*ast.ImportSpec) []*models.Import {
 		})
 	}
 	return is
+}
+
+// setImportGroups numbers the groups of imports separated by blank lines.
+func setImportGroups(fset *token.FileSet, specs []*ast.ImportSpec, imps []*models.Import) {
+	group, prevLine := 0, 0
+	for i, spec := range specs {
+		start := spec.Pos()
+		if spec.Doc != nil {
+			start = spec.Doc.Pos()
+		}
+		if i == 0 || fset.Position(start).Line > prevLine+1 {
+			group++
+		}
+		imps[i].Group = group
+		end := spec.End()
+		if spec.Comment != nil {
+			end = spec.Comment.End()
+		}
+		prevLine = fset.Position(end).Line
+	}
 }
 
 func parseReceiver(fl *ast.FieldList, ul map[string]types.Type, el map[*types.Struct]ast.Expr) *models.Receiver {

@@ -691,6 +691,13 @@ func TestGenerateTests(t *testing.T) {
 			},
 			want: mustReadAndFormatGoFile(t, "testdata/goldens/existing_test_file_with_multiple_imports.go"),
 		},
+		{
+			name: "Existing test file with import groups",
+			args: args{
+				srcPath: `testdata/test202.go`,
+			},
+			want: mustReadAndFormatGoFile(t, "testdata/goldens/existing_test_file_with_import_groups.go"),
+		},
 		{ // WORNING: data race condition, if called with -race flag, because of structure in `internal/templates` package.
 			name: "Entire testdata directory",
 			args: args{

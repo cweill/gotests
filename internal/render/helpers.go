@@ -136,9 +136,9 @@ func mapConstraintToType(constraint string) string {
 		// For 'comparable', use string as it's commonly comparable
 		return "string"
 	case strings.Contains(constraint, "|"):
-		// Union type - pick the first option
+		// Union type - pick the first option, e.g. int for ~int | ~string
 		parts := strings.Split(constraint, "|")
-		firstType := strings.TrimSpace(parts[0])
+		firstType := strings.TrimSpace(strings.TrimPrefix(parts[0], "~"))
 		// If it's a basic type, use it directly
 		if isBasicTypeName(firstType) {
 			return firstType
