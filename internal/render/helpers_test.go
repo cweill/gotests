@@ -407,6 +407,51 @@ func Test_fieldType(t *testing.T) {
 			want: "map[string]int",
 		},
 		{
+			name: "generic field - type name containing the type parameter",
+			data: struct {
+				TypeParams []*models.TypeParam
+			}{
+				TypeParams: []*models.TypeParam{
+					{Name: "T", Constraint: "any"},
+				},
+			},
+			field: &models.Field{
+				Name: "value",
+				Type: &models.Expression{Value: "time.Time"},
+			},
+			want: "time.Time",
+		},
+		{
+			name: "generic field - selector equal to the type parameter",
+			data: struct {
+				TypeParams []*models.TypeParam
+			}{
+				TypeParams: []*models.TypeParam{
+					{Name: "T", Constraint: "any"},
+				},
+			},
+			field: &models.Field{
+				Name: "value",
+				Type: &models.Expression{Value: "map[T]pkg.T"},
+			},
+			want: "map[int]pkg.T",
+		},
+		{
+			name: "generic field - variadic func of type parameter",
+			data: struct {
+				TypeParams []*models.TypeParam
+			}{
+				TypeParams: []*models.TypeParam{
+					{Name: "T", Constraint: "any"},
+				},
+			},
+			field: &models.Field{
+				Name: "value",
+				Type: &models.Expression{Value: "func(...T) MyT"},
+			},
+			want: "func(...int) MyT",
+		},
+		{
 			name: "pointer data",
 			data: &struct {
 				TypeParams []*models.TypeParam
@@ -521,6 +566,22 @@ func Test_receiverType(t *testing.T) {
 				},
 			},
 			want: "Map[string, int]",
+		},
+		{
+			name: "generic receiver - type name containing the type parameter",
+			data: struct {
+				TypeParams []*models.TypeParam
+			}{
+				TypeParams: []*models.TypeParam{
+					{Name: "T", Constraint: "any"},
+				},
+			},
+			receiver: &models.Receiver{
+				Field: &models.Field{
+					Type: &models.Expression{Value: "Tree[T]"},
+				},
+			},
+			want: "Tree[int]",
 		},
 		{
 			name: "pointer data",
@@ -779,6 +840,64 @@ func Test_gotName(t *testing.T) {
 			got := gotName(tt.field)
 			if got != tt.want {
 				t.Errorf("gotName() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func Test_substituteTypeParams(t *testing.T) {
+	tests := []struct {
+		name    string
+		typeStr string
+		tps     []*models.TypeParam
+		want    string
+	}{
+		{
+			name:    "constraint refers to a later parameter",
+			typeStr: "*List[S, E]",
+			tps:     []*models.TypeParam{{Name: "S", Constraint: "~[]E"}, {Name: "E", Constraint: "any"}},
+			want:    "*List[[]int, int]",
+		},
+		{
+			name:    "constraint refers to an earlier parameter",
+			typeStr: "func(S) E",
+			tps:     []*models.TypeParam{{Name: "E", Constraint: "comparable"}, {Name: "S", Constraint: "~[]E"}},
+			want:    "func([]string) string",
+		},
+		{
+			name:    "constraint refers to a parameter that refers to others",
+			typeStr: "L",
+			tps: []*models.TypeParam{
+				{Name: "L", Constraint: "~[]M"},
+				{Name: "M", Constraint: "~map[K]V"},
+				{Name: "K", Constraint: "comparable"},
+				{Name: "V", Constraint: "any"},
+			},
+			want: "[]map[string]int",
+		},
+		{
+			name:    "the same parameter twice in a constraint",
+			typeStr: "M",
+			tps:     []*models.TypeParam{{Name: "M", Constraint: "~map[K]K"}, {Name: "K", Constraint: "comparable"}},
+			want:    "map[string]string",
+		},
+		{
+			name:    "constraint refers to itself",
+			typeStr: "T",
+			tps:     []*models.TypeParam{{Name: "T", Constraint: "~[]T"}},
+			want:    "[]T",
+		},
+		{
+			name:    "constraints refer to each other",
+			typeStr: "map[A]B",
+			tps:     []*models.TypeParam{{Name: "A", Constraint: "~[]B"}, {Name: "B", Constraint: "~[]A"}},
+			want:    "map[[][]A][][]B",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := substituteTypeParams(tt.typeStr, tt.tps); got != tt.want {
+				t.Errorf("substituteTypeParams() = %v, want %v", got, tt.want)
 			}
 		})
 	}
