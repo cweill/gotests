@@ -414,6 +414,9 @@ func TestSet_Add(t *testing.T) {
 - `comparable` → `string`
 - Union types (`int64 | float64`) → first option (`int64`)
 - Approximation constraints (`~int`) → underlying type (`int`)
+- Pointer constraints (`interface{ *T }`) → pointer to the type chosen for `T` (`*int`)
+
+Functions with a constraint that requires a method, such as `fmt.Stringer`, are skipped with a message, because no built-in type has that method. The exception is the method of `error`: `interface{ Error() string }` gets `error`. Interfaces from other packages are only known if they are in the standard library.
 
 This ensures generated tests use appropriate concrete types for testing generic code.
 

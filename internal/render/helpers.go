@@ -127,6 +127,10 @@ func typeArguments(data interface{}) string {
 // Uses intelligent defaults based on the constraint type.
 func mapConstraintToType(constraint string) string {
 	constraint = strings.TrimSpace(constraint)
+	// interface{ *T } is the same constraint as *T.
+	if elem, ok := strings.CutPrefix(constraint, "interface{"); ok && !strings.Contains(elem, ";") {
+		constraint = strings.TrimSpace(strings.TrimSuffix(elem, "}"))
+	}
 
 	switch {
 	case constraint == "any":
@@ -150,11 +154,14 @@ func mapConstraintToType(constraint string) string {
 		constraint = strings.TrimPrefix(constraint, "~")
 		constraint = strings.TrimSpace(constraint)
 		return constraint
+	case strings.HasPrefix(constraint, "*"):
+		// Pointer type like *T, whose element is replaced later
+		return constraint
 	case isNumericConstraintName(constraint):
 		// Handle common numeric constraint interfaces
 		return "int"
 	case constraint == "error":
-		return "errors.New(\"test error\")"
+		return "error"
 	default:
 		// For interface constraints or unknown types, use string as safe default
 		return "string"

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"sort"
 	"sync"
 	"testing"
 )
@@ -80,6 +81,12 @@ func (l *List[S, E]) Set(s S, e E) bool { return true }
 func First[S ~[]E, E any](s S) E { return s[0] }
 
 func Keys[M ~map[K]V, K comparable, V any](m M) []K { return nil }
+
+func Ptr[T any, P interface{ *T }](p P) T { return *p }
+
+func Is[E error](e E) bool { return false }
+
+func Message[E interface{ Error() string }](e E) string { return "" }
 `
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module list\n\ngo 1.24\n"), 0o644); err != nil {
@@ -176,6 +183,105 @@ func (l *List[E, S]) Swapped(x E, y S) bool { return true }
 				t.Fatalf("generated test does not compile: %v\n%s\n--- node_test.go:\n%s", err, out, gts[0].Output)
 			}
 		})
+	}
+}
+
+func TestMethodConstraintReportsSkipped(t *testing.T) {
+	const src = `package less
+
+import "fmt"
+
+type Lesser[T any] interface{ Less(T) bool }
+
+type Sorted[T Lesser[T]] struct{ s []T }
+
+func (s *Sorted[T]) Add(v T) {}
+
+func (s *Sorted[E]) First() E { return s.s[0] }
+
+func Self[T interface{ Less(T) bool }](a, b T) bool { return a.Less(b) }
+
+func Join[K comparable, V fmt.Stringer](m map[K]V) string { return "" }
+
+func Max[T int | float64](a, b T) T { return a }
+`
+	path := filepath.Join(t.TempDir(), "less.go")
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var skipped []SkippedFunction
+	gts, err := GenerateTests(path, &Options{OnSkip: func(s SkippedFunction) { skipped = append(skipped, s) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gts) != 1 || len(gts[0].Functions) != 1 || gts[0].Functions[0].Name != "Max" {
+		t.Errorf("GenerateTests() = %+v, want a test for Max only", gts)
+	}
+	const reason = "no built-in type has the methods that type parameter "
+	want := []SkippedFunction{
+		{Path: path, Name: "Sorted[T].Add", Reason: reason + "T Lesser[T] requires"},
+		{Path: path, Name: "Sorted[E].First", Reason: reason + "E Lesser[E] requires"},
+		{Path: path, Name: "Self", Reason: reason + "T interface{Less(T) bool} requires"},
+		{Path: path, Name: "Join", Reason: reason + "V fmt.Stringer requires"},
+	}
+	if !reflect.DeepEqual(skipped, want) {
+		t.Errorf("skipped = %+v, want %+v", skipped, want)
+	}
+}
+
+func TestMethodConstraintOfFolder(t *testing.T) {
+	dir := t.TempDir()
+	for name, src := range map[string]string{
+		"main.go": `package main
+
+import "fmt"
+
+func Max[T fmt.Stringer](a, b T) T { return a }
+`,
+		// Another main package, whose Max has no method constraint.
+		"cmd/main.go": `package main
+
+func Max[T int | float64](a, b T) T { return a }
+`,
+		"cmd/less.go": `package main
+
+type Lesser[T any] interface{ Less(T) bool }
+`,
+		"cmd/self.go": `package main
+
+func Self[T Lesser[T]](a, b T) bool { return a.Less(b) }
+`,
+	} {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for srcPath, want := range map[string][]string{
+		filepath.Join(dir, "cmd"):        {"Self"},
+		filepath.Join(dir, "cmd", "..."): {"Self"},
+		filepath.Join(dir, "..."):        {"Max", "Self"},
+	} {
+		var mu sync.Mutex
+		var skipped []string
+		gts, err := GenerateTests(srcPath, &Options{OnSkip: func(s SkippedFunction) {
+			mu.Lock()
+			defer mu.Unlock()
+			skipped = append(skipped, s.Name)
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sort.Strings(skipped)
+		if !reflect.DeepEqual(skipped, want) {
+			t.Errorf("GenerateTests(%s) skipped %v, want %v", srcPath, skipped, want)
+		}
+		if test := filepath.Join(dir, "cmd", "main_test.go"); len(gts) != 1 || gts[0].Path != test {
+			t.Errorf("GenerateTests(%s) = %+v, want only %s", srcPath, gts, test)
+		}
 	}
 }
 

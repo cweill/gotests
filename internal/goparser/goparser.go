@@ -232,6 +232,63 @@ func (p *Parser) parseTypes(fset *token.FileSet, fs []*ast.File) (map[string]typ
 	return ul, el
 }
 
+// CheckMethodConstraints calls markMethodConstraints for funcs of the package
+// pkgName, whose declarations are in files. It is best-effort: what does not
+// parse or type-check leaves the functions as they are.
+func (p *Parser) CheckMethodConstraints(funcs []*models.Function, pkgName string, files []models.Path) {
+	fset := token.NewFileSet()
+	var fs []*ast.File
+	for _, file := range files {
+		f, err := parser.ParseFile(fset, string(file), nil, parser.SkipObjectResolution)
+		if err != nil || f.Name.String() != pkgName {
+			continue
+		}
+		fs = append(fs, f)
+	}
+	conf := &types.Config{
+		Importer:         p.Importer,
+		IgnoreFuncBodies: true,
+		Error:            func(error) {},
+	}
+	pkg, _ := conf.Check("", fset, fs, nil)
+	for _, fn := range funcs {
+		markMethodConstraints(fn, pkg)
+	}
+}
+
+// markMethodConstraints looks for type parameters of fn whose constraint
+// requires a method, including through a named interface. The built-in type
+// error may satisfy it. If it does not, NeedsMethod is set.
+func markMethodConstraints(fn *models.Function, pkg *types.Package) {
+	name := fn.Name
+	if fn.Receiver != nil {
+		name = extractBaseTypeName(fn.Receiver.Type.Value)
+	}
+	var tps *types.TypeParamList
+	switch obj := pkg.Scope().Lookup(name).(type) {
+	case *types.Func:
+		tps = obj.Type().(*types.Signature).TypeParams()
+	case *types.TypeName:
+		if named, ok := obj.Type().(*types.Named); ok {
+			tps = named.TypeParams()
+		}
+	}
+	if tps.Len() != len(fn.TypeParams) {
+		return
+	}
+	for i, tp := range fn.TypeParams {
+		iface, ok := tps.At(i).Constraint().Underlying().(*types.Interface)
+		if !ok || iface.NumMethods() == 0 {
+			continue
+		}
+		if types.Satisfies(types.Universe.Lookup("error").Type(), iface) {
+			tp.Constraint = "error"
+		} else {
+			tp.NeedsMethod = true
+		}
+	}
+}
+
 // extractFunctionBody extracts the source code of a function body including the braces.
 func extractFunctionBody(fset *token.FileSet, fDecl *ast.FuncDecl, src []byte) string {
 	if fDecl.Body == nil {
