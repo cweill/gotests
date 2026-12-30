@@ -79,6 +79,8 @@ type Receiver struct {
 type TypeParam struct {
 	Name       string // e.g., "T", "K", "V"
 	Constraint string // e.g., "any", "comparable", "int64 | float64"
+	// NeedsMethod is set if the constraint requires a method that no built-in type has.
+	NeedsMethod bool
 }
 
 // Function represents a function or method signature with its parameters, results, and metadata.
