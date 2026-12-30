@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"strings"
 
 	"golang.org/x/tools/go/ast/astutil"
 
@@ -49,6 +50,12 @@ func QualifyTypes(fn *models.Function, pkgName string, localTypes map[string]boo
 		skip:  skip,
 		done:  make(map[*models.Expression]bool),
 	}
+	for _, tp := range fn.TypeParams {
+		// The element of a pointer constraint is written into the test.
+		if strings.Contains(tp.Constraint, "*") {
+			tp.Constraint = q.typeString(tp.Constraint)
+		}
+	}
 	for _, f := range fn.Parameters {
 		q.field(f)
 	}
@@ -87,9 +94,13 @@ func (q *qualifier) field(f *models.Field) {
 		return
 	}
 	q.done[f.Type] = true
-	e, err := parser.ParseExpr(f.Type.Value)
+	f.Type.Value = q.typeString(f.Type.Value)
+}
+
+func (q *qualifier) typeString(value string) string {
+	e, err := parser.ParseExpr(value)
 	if err != nil {
-		return
+		return value
 	}
 	changed := false
 	e = astutil.Apply(e, func(c *astutil.Cursor) bool {
@@ -118,8 +129,9 @@ func (q *qualifier) field(f *models.Field) {
 		return true
 	}, nil).(ast.Expr)
 	if changed {
-		f.Type.Value = types.ExprString(e)
+		return types.ExprString(e)
 	}
+	return value
 }
 
 // splitTypeArgs returns the base type name of a receiver expression such as

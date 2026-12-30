@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"regexp"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -101,6 +102,12 @@ func Message[E interface{ Error() string }](e E) string { return "" }
 	}
 	if len(gts) != 1 {
 		t.Fatalf("GenerateTests() returned %d results, want 1", len(gts))
+	}
+	output := string(gts[0].Output)
+	for _, name := range []string{"TestPtr", "TestIs", "TestMessage"} {
+		if !strings.Contains(output, "func "+name+"(t *testing.T)") {
+			t.Fatalf("generated output does not contain %s:\n%s", name, output)
+		}
 	}
 	if err := os.WriteFile(filepath.Join(dir, "list_test.go"), gts[0].Output, 0o644); err != nil {
 		t.Fatal(err)
@@ -326,5 +333,48 @@ func TestPackageTestReportsSkipped(t *testing.T) {
 	}
 	if len(skipped) != 1 {
 		t.Errorf("all functions skipped: OnSkip called %d times, want 1", len(skipped))
+	}
+}
+
+func TestPackageTestPointerConstraintOutputCompiles(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs the go command")
+	}
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("go command not found")
+	}
+	const src = `package shapes
+
+type Item struct{}
+
+func Use[P interface{ *Item }](p P) {}
+`
+	dir := t.TempDir()
+	write := func(name string, b []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", []byte("module shapes\n\ngo 1.24\n"))
+	write("shapes.go", []byte(src))
+	gts, err := GenerateTests(filepath.Join(dir, "shapes.go"), &Options{PackageTest: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gts) != 1 {
+		t.Fatalf("GenerateTests() returned %d results, want 1", len(gts))
+	}
+	if output := string(gts[0].Output); !strings.Contains(output, "func TestUse(t *testing.T)") {
+		t.Fatalf("generated output does not contain TestUse:\n%s", output)
+	}
+	write("shapes_test.go", gts[0].Output)
+
+	cmd := exec.Command(goBin, "test", "-count=1", "-run", "^$", ".")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=-mod=mod", "GOPROXY=off")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("generated _test package does not compile: %v\n%s\n--- shapes_test.go:\n%s", err, out, gts[0].Output)
 	}
 }
