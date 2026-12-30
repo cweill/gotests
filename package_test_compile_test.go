@@ -107,6 +107,15 @@ import rand "math/rand"
 
 func Source(r *rand.Rand) rand.Source { return r }
 `,
+		// The fields of Loaded are those of Dice.
+		"loaded.go": `package dice
+
+import "crypto/rand"
+
+type Loaded Dice
+
+func (l *Loaded) Key() string { return rand.Text() }
+`,
 		// An existing test file with the other rand.
 		"seed.go": `package dice
 
@@ -142,7 +151,7 @@ func TestShuffle(t *testing.T) { rand.Shuffle(0, nil) }
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got, want := len(gts), 5; got != want {
+			if got, want := len(gts), 6; got != want {
 				t.Fatalf("GenerateTests() returned %d results, want %d", got, want)
 			}
 			for _, gt := range gts {

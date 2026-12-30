@@ -57,7 +57,7 @@ func (p *Parser) Parse(srcPath string, files []models.Path) (*Result, error) {
 		Header: &models.Header{
 			Comments: parsePkgComment(f, f.Package),
 			Package:  f.Name.String(),
-			Imports:  parseImports(f.Imports),
+			Imports:  parseImports(f),
 			Code:     goCode(b, f),
 		},
 		Funcs:     p.parseFunctions(fset, f, fs, b),
@@ -429,9 +429,9 @@ func extractBaseTypeName(typeStr string) string {
 	return typeStr
 }
 
-func parseImports(imps []*ast.ImportSpec) []*models.Import {
+func parseImports(f *ast.File) []*models.Import {
 	var is []*models.Import
-	for _, imp := range imps {
+	for _, imp := range f.Imports {
 		var n string
 		if imp.Name != nil {
 			n = imp.Name.String()
@@ -441,6 +441,7 @@ func parseImports(imps []*ast.ImportSpec) []*models.Import {
 			Path: imp.Path.Value,
 		})
 	}
+	setPackageNames(f, is)
 	return is
 }
 

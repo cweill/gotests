@@ -1,37 +1,49 @@
 package goparser
 
 import (
+	"go/parser"
+	"go/token"
 	"testing"
-
-	"github.com/cweill/gotests/internal/models"
 )
 
 func TestAddImports(t *testing.T) {
 	tests := []struct {
 		name       string
-		have, more models.Import
+		have, more string // the import and the code that uses it
 		want       int
 	}{
-		{"different names", models.Import{Path: `"fmt"`}, models.Import{Path: `"io"`}, 2},
-		{"same import", models.Import{Path: `"fmt"`}, models.Import{Path: `"fmt"`}, 1},
-		{"same last element", models.Import{Path: `"text/template"`}, models.Import{Path: `"html/template"`}, 1},
-		{"renamed", models.Import{Path: `"math/rand"`}, models.Import{Name: "crand", Path: `"crypto/rand"`}, 2},
-		{"renamed to a used name", models.Import{Path: `"errors"`}, models.Import{Name: "errors", Path: `"github.com/pkg/errors"`}, 1},
-		{"explicit package name", models.Import{Path: `"time"`}, models.Import{Name: "time", Path: `"time"`}, 1},
-		{"major version", models.Import{Path: `"math/rand"`}, models.Import{Path: `"math/rand/v2"`}, 1},
-		{"gopkg.in version", models.Import{Path: `"sigs.k8s.io/yaml"`}, models.Import{Path: `"gopkg.in/yaml.v3"`}, 1},
-		{"go- prefix", models.Import{Path: `"example.com/redis"`}, models.Import{Path: `"github.com/redis/go-redis/v9"`}, 1},
-		{"blank", models.Import{Name: "_", Path: `"image/png"`}, models.Import{Name: "_", Path: `"image/gif"`}, 2},
-		{"same blank", models.Import{Name: "_", Path: `"embed"`}, models.Import{Name: "_", Path: `"embed"`}, 1},
+		{"different names", `import "fmt"; var _ = fmt.Sprint`, `import "io"; var _ = io.EOF`, 2},
+		{"same import", `import "fmt"; var _ = fmt.Sprint`, `import "fmt"; var _ = fmt.Sprint`, 1},
+		{"same last element", `import "text/template"; var _ = template.New`, `import "html/template"; var _ = template.New`, 1},
+		{"renamed", `import "math/rand"; var _ = rand.Int`, `import crand "crypto/rand"; var _ = crand.Reader`, 2},
+		{"renamed to a used name", `import "errors"; var _ = errors.New`, `import errors "github.com/pkg/errors"; var _ = errors.New`, 1},
+		{"explicit package name", `import "time"; var _ = time.Now`, `import time "time"; var _ = time.Now`, 1},
+		{"major version", `import "math/rand"; var _ = rand.Int`, `import "math/rand/v2"; var _ = rand.Int`, 1},
+		{"gopkg.in version", `import "sigs.k8s.io/yaml"; var _ = yaml.Marshal`, `import "gopkg.in/yaml.v3"; var _ = yaml.Marshal`, 1},
+		{"go- prefix", `import "example.com/redis"; var _ = redis.Nil`, `import "github.com/redis/go-redis/v9"; var _ = redis.Nil`, 1},
+		{"name not in the path", `import "example.com/a/log"; var _ = log.New`, `import "example.com/b/log"; var _ = audit.New`, 2},
+		{"blank", `import _ "image/png"`, `import _ "image/gif"`, 2},
+		{"same blank", `import _ "embed"`, `import _ "embed"`, 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := AddImports([]*models.Import{&tt.have}, []*models.Import{&tt.more})
+			fset := token.NewFileSet()
+			have, err := parser.ParseFile(fset, "have.go", "package p; "+tt.have, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			more, err := parser.ParseFile(fset, "more.go", "package p; "+tt.more, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			imps := parseImports(have)
+			first := *imps[0]
+			got := AddImports(imps, parseImports(more))
 			if len(got) != tt.want {
 				t.Errorf("AddImports() returned %d imports, want %d", len(got), tt.want)
 			}
-			if *got[0] != tt.have {
-				t.Errorf("AddImports() put %v first, want %v", *got[0], tt.have)
+			if *got[0] != first {
+				t.Errorf("AddImports() put %v first, want %v", *got[0], first)
 			}
 		})
 	}

@@ -182,6 +182,8 @@ func (f *Function) IsNaked() bool {
 // Import represents an import statement with an optional name and the import path.
 type Import struct {
 	Name, Path string
+	// PackageName is the package name of an import without Name, if it is known.
+	PackageName string
 	// Group numbers the blank line separated groups of imports in an existing
 	// test file, starting at 1. It is 0 for imports from other files.
 	Group int

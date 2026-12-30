@@ -21,41 +21,66 @@ func collectImports(f *ast.File, fs []*ast.File, funcs []*models.Function) []*mo
 			signatures = append(signatures, fDecl.Type)
 		}
 	}
-	receivers := make(map[string]bool)
+	imps := usedImports(f, signatures...)
+	decls := typeDecls(fs)
 	for _, fn := range funcs {
-		if fn.Receiver != nil {
-			receivers[extractBaseTypeName(fn.Receiver.Type.Value)] = true
+		if fn.Receiver == nil {
+			continue
+		}
+		name := extractBaseTypeName(fn.Receiver.Type.Value)
+		// The fields may come from another type of the package, as in type T Base.
+		for d, ok := decls[name]; ok; d, ok = decls[name] {
+			imps = AddImports(imps, usedImports(d.file, d.spec))
+			delete(decls, name)
+			if base, ok := d.spec.Type.(*ast.Ident); ok {
+				name = base.Name
+			}
 		}
 	}
-	imps := usedImports(f, signatures)
-	for _, v := range fs {
-		imps = AddImports(imps, usedImports(v, typeSpecs(v, receivers)))
-	}
 	for _, v := range append([]*ast.File{f}, fs...) {
-		imps = AddImports(imps, parseImports(v.Imports))
+		imps = AddImports(imps, parseImports(v))
 	}
 	return imps
 }
 
-// typeSpecs returns the declarations in f of the types with the given names.
-func typeSpecs(f *ast.File, names map[string]bool) []ast.Node {
-	var specs []ast.Node
-	for _, d := range f.Decls {
-		genDecl, ok := d.(*ast.GenDecl)
-		if !ok {
-			continue
-		}
-		for _, s := range genDecl.Specs {
-			if spec, ok := s.(*ast.TypeSpec); ok && names[spec.Name.Name] {
-				specs = append(specs, spec)
+type typeDecl struct {
+	file *ast.File
+	spec *ast.TypeSpec
+}
+
+// typeDecls returns the package level types of fs by name.
+func typeDecls(fs []*ast.File) map[string]typeDecl {
+	decls := make(map[string]typeDecl)
+	for _, f := range fs {
+		for _, d := range f.Decls {
+			genDecl, ok := d.(*ast.GenDecl)
+			if !ok {
+				continue
+			}
+			for _, s := range genDecl.Specs {
+				if spec, ok := s.(*ast.TypeSpec); ok {
+					decls[spec.Name.Name] = typeDecl{f, spec}
+				}
 			}
 		}
 	}
-	return specs
+	return decls
 }
 
 // usedImports returns the imports of f that the given nodes refer to.
-func usedImports(f *ast.File, nodes []ast.Node) []*models.Import {
+func usedImports(f *ast.File, nodes ...ast.Node) []*models.Import {
+	used := usedNames(nodes...)
+	var imps []*models.Import
+	for _, imp := range parseImports(f) {
+		if used[importName(imp)] {
+			imps = append(imps, imp)
+		}
+	}
+	return imps
+}
+
+// usedNames returns the names before a dot in the given nodes.
+func usedNames(nodes ...ast.Node) map[string]bool {
 	used := make(map[string]bool)
 	for _, node := range nodes {
 		ast.Inspect(node, func(n ast.Node) bool {
@@ -67,13 +92,27 @@ func usedImports(f *ast.File, nodes []ast.Node) []*models.Import {
 			return true
 		})
 	}
-	var imps []*models.Import
-	for _, imp := range parseImports(f.Imports) {
-		if used[importName(imp)] {
-			imps = append(imps, imp)
+	return used
+}
+
+// setPackageNames fills in the package names of the imports of f that have no
+// explicit name. A path doesn't tell the name for certain, so the assumed one
+// must occur in f and belong to one import only.
+func setPackageNames(f *ast.File, imps []*models.Import) {
+	used := usedNames(f)
+	count := make(map[string]int)
+	for _, imp := range imps {
+		if imp.Name == "" {
+			count[assumedName(imp.Path)]++
+		} else {
+			count[imp.Name]++
 		}
 	}
-	return imps
+	for _, imp := range imps {
+		if name := assumedName(imp.Path); imp.Name == "" && used[name] && count[name] == 1 {
+			imp.PackageName = name
+		}
+	}
 }
 
 // AddImports appends the imports of another file to imps. It leaves out those
@@ -91,20 +130,26 @@ func AddImports(imps, others []*models.Import) []*models.Import {
 	return imps
 }
 
-// importName returns the name imp goes by in its file. Without an explicit name
-// it is the one goimports assumes for the path, like yaml for gopkg.in/yaml.v3.
-// Blank and dot imports don't take up a name, so the path is part of theirs.
+// importName returns the name imp goes by in its file. Blank and dot imports, and
+// those with an unknown name, are told apart by their path.
 func importName(imp *models.Import) string {
-	switch imp.Name {
-	case "":
-	case "_", ".":
+	switch {
+	case imp.Name == "_" || imp.Name == ".":
 		return imp.Name + imp.Path
-	default:
+	case imp.Name != "":
 		return imp.Name
+	case imp.PackageName != "":
+		return imp.PackageName
 	}
-	p, err := strconv.Unquote(imp.Path)
+	return imp.Path
+}
+
+// assumedName returns the package name that goimports assumes for a quoted import
+// path, like yaml for "gopkg.in/yaml.v3".
+func assumedName(quoted string) string {
+	p, err := strconv.Unquote(quoted)
 	if err != nil {
-		return imp.Path
+		return quoted
 	}
 	name := path.Base(p)
 	if dir := path.Dir(p); dir != "." && name[0] == 'v' {
