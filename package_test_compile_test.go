@@ -61,6 +61,106 @@ func TestPackageTestOutputCompiles(t *testing.T) {
 	}
 }
 
+// TestSameImportNameOutputCompiles checks packages with files that use the same
+// name for different imports, of which a generated test can have only one.
+func TestSameImportNameOutputCompiles(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs the go command")
+	}
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("go command not found")
+	}
+	files := map[string]string{
+		"go.mod": "module dice\n\ngo 1.24\n",
+		"dice.go": `package dice
+
+import "math/rand"
+
+type Dice struct{ rnd *rand.Rand }
+
+func New(src rand.Source) *Dice { return &Dice{rnd: rand.New(src)} }
+`,
+		// Uses crypto/rand only in a body, but the fields of Dice need math/rand.
+		"token.go": `package dice
+
+import "crypto/rand"
+
+func Token() string { return rand.Text() }
+
+func (d *Dice) Token() string { return rand.Text() }
+`,
+		"reader.go": `package dice
+
+import (
+	"bufio"
+	crand "crypto/rand"
+	"io"
+)
+
+func Reader() *bufio.Reader { return bufio.NewReader(io.LimitReader(crand.Reader, 8)) }
+`,
+		// The same package under an explicit name.
+		"source.go": `package dice
+
+import rand "math/rand"
+
+func Source(r *rand.Rand) rand.Source { return r }
+`,
+		// An existing test file with the other rand.
+		"seed.go": `package dice
+
+import "crypto/rand"
+
+func Seed() (b [8]byte) {
+	rand.Read(b[:])
+	return b
+}
+`,
+		"seed_test.go": `package dice
+
+import (
+	"math/rand"
+	"testing"
+)
+
+func TestShuffle(t *testing.T) { rand.Shuffle(0, nil) }
+`,
+	}
+	for _, packageTest := range []bool{false, true} {
+		t.Run(fmt.Sprintf("PackageTest=%v", packageTest), func(t *testing.T) {
+			dir := t.TempDir()
+			for name, src := range files {
+				if packageTest && name == "seed_test.go" {
+					continue // Tests of the package itself can't be extended with external ones.
+				}
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			gts, err := GenerateTests(dir+"/", &Options{Subtests: true, PackageTest: packageTest})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, want := len(gts), 5; got != want {
+				t.Fatalf("GenerateTests() returned %d results, want %d", got, want)
+			}
+			for _, gt := range gts {
+				if err := os.WriteFile(gt.Path, gt.Output, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			cmd := exec.Command(goBin, "test", "-count=1", "-run", "^$", ".")
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=-mod=mod", "GOPROXY=off")
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Errorf("generated tests do not compile: %v\n%s", err, out)
+			}
+		})
+	}
+}
+
 // TestTypeParamConstraintOutputCompiles checks the types of generated tests
 // when the constraint of a type parameter refers to another type parameter.
 func TestTypeParamConstraintOutputCompiles(t *testing.T) {

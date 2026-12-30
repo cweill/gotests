@@ -65,9 +65,8 @@ func (p *Parser) Parse(srcPath string, files []models.Path) (*Result, error) {
 	}
 	if models.Path(srcPath).IsTestPath() {
 		setImportGroups(fset, f.Imports, result.Header.Imports)
-	}
-	for _, v := range fs {
-		result.Header.Imports = append(result.Header.Imports, parseImports(v.Imports)...)
+	} else {
+		result.Header.Imports = collectImports(f, fs, result.Funcs)
 	}
 	return result, nil
 }
