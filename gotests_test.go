@@ -1196,3 +1196,38 @@ func (tr *Tree[T]) Add(at time.Time, value T) {}
 		}
 	}
 }
+
+func TestGenerateTests_PrintInputsWithWriter(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "writer.go")
+	code := `package writer
+
+import "io"
+
+func Write(w io.Writer, s string) error {
+	_, err := io.WriteString(w, s)
+	return err
+}
+
+func WriteOnly(w io.Writer) error {
+	_, err := io.WriteString(w, "ok")
+	return err
+}
+`
+	if err := os.WriteFile(src, []byte(code), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tmpl := range []string{"", "testify"} {
+		gts, err := GenerateTests(src, &Options{PrintInputs: true, Subtests: true, Template: tmpl})
+		if err != nil {
+			t.Fatalf("GenerateTests(template=%q) error = %v", tmpl, err)
+		}
+		if len(gts) != 1 {
+			t.Fatalf("GenerateTests(template=%q) returned %d results, want 1", tmpl, len(gts))
+		}
+		got := string(gts[0].Output)
+		if strings.Contains(got, "tt.args.w") {
+			t.Errorf("template=%q generated undefined tt.args.w:\n%s", tmpl, got)
+		}
+	}
+}
